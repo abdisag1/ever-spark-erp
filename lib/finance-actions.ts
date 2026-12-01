@@ -20,6 +20,7 @@ import {
   sendStatusUpdateTelegram,
 } from '@/lib/telegram/notify'
 import { appendPaidToLedger } from '@/lib/finance-ledger'
+import { syncBudgetActuals } from '@/lib/finance-budget-sync'
 
 export function financeAdminClient(): SupabaseClient {
   return createAdmin(
@@ -381,6 +382,15 @@ export async function performAction(input: PerformActionInput): Promise<ActionRe
       }
     } catch (e) {
       console.error('Ledger append failed:', e)
+    }
+  }
+
+  // Refresh the budget-vs-actuals report after settlement (best-effort).
+  if (input.action === 'pay' && result.status === 'paid') {
+    try {
+      await syncBudgetActuals()
+    } catch (e) {
+      console.error('Budget sync failed:', e)
     }
   }
 

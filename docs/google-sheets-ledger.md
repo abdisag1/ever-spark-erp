@@ -73,6 +73,27 @@ create a sheet there, share it with the service account, and set
 | --- | --- |
 | `FINANCE_COA_SPREADSHEET_ID` | *(optional)* separate spreadsheet id for the chart of accounts; defaults to `FINANCE_LEDGER_SPREADSHEET_ID` |
 
+## Budget vs actuals
+
+A **Budget vs Actuals** tab reports each project's `budget` against spend:
+`Project · Budget · Paid (Actual) · Committed (approved, unpaid) · Remaining ·
+% Spent · # Payments · Last Payment`. Full replace, recomputed from the database.
+
+- **Automatically** refreshed whenever a payment is marked paid.
+- **Manually** via the **Sync to Drive** button on the Finance page, which also
+  pushes the chart of accounts.
+
+By default it writes to the ledger spreadsheet. To keep it separate (e.g. in
+**`02 – BUDGETING & REPORTING`**), create a sheet there, share it with the
+service account, and set `FINANCE_BUDGET_SPREADSHEET_ID`.
+
+| Variable | Value |
+| --- | --- |
+| `FINANCE_BUDGET_SPREADSHEET_ID` | *(optional)* separate spreadsheet id for budget vs actuals; defaults to `FINANCE_LEDGER_SPREADSHEET_ID` |
+
+> Project budgets are set on the project's `budget` column (added by the finance
+> migration). Projects with no budget still appear once they have spend.
+
 ## Backfill / re-run notes
 - A request is written once; `external_journal_ref` records the sheet range and
   blocks duplicates. To re-export a row, clear its `external_journal_ref` and

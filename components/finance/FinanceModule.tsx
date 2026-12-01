@@ -32,13 +32,19 @@ export function FinanceModule({ currentUser, initialRequests, projects, vendors,
 
   const canSeeAll = ['finance', 'admin'].includes(currentUser.role)
 
-  async function syncChartOfAccounts() {
+  async function syncToDrive() {
     setSyncing(true)
     try {
-      const res = await fetch('/api/finance/chart-of-accounts/sync', { method: 'POST' })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data?.error ?? 'Sync failed')
-      toast.success(`Chart of accounts synced to Drive (${data.synced} accounts)`)
+      const [coa, budget] = await Promise.all([
+        fetch('/api/finance/chart-of-accounts/sync', { method: 'POST' }),
+        fetch('/api/finance/budgets/sync', { method: 'POST' }),
+      ])
+      const coaData = await coa.json().catch(() => ({}))
+      const budgetData = await budget.json().catch(() => ({}))
+      if (!coa.ok || !budget.ok) {
+        throw new Error(coaData?.error ?? budgetData?.error ?? 'Sync failed')
+      }
+      toast.success(`Synced to Drive: ${coaData.synced} accounts, ${budgetData.synced} project budgets`)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Sync failed')
     } finally {
@@ -129,12 +135,12 @@ export function FinanceModule({ currentUser, initialRequests, projects, vendors,
         <div className="flex items-center gap-2">
           {canSeeAll && (
             <button
-              onClick={syncChartOfAccounts}
+              onClick={syncToDrive}
               disabled={syncing}
               className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 border border-slate-200 bg-white rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
-              title="Sync the chart of accounts to the Drive spreadsheet"
+              title="Sync chart of accounts and budget vs actuals to the Drive spreadsheet"
             >
-              <RefreshCw className={cn('w-4 h-4', syncing && 'animate-spin')} /> Sync CoA
+              <RefreshCw className={cn('w-4 h-4', syncing && 'animate-spin')} /> Sync to Drive
             </button>
           )}
           <button
