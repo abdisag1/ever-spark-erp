@@ -53,6 +53,26 @@ All three must be present for the integration to activate.
 > **Networking:** the deployment must allow outbound HTTPS to
 > `oauth2.googleapis.com` and `sheets.googleapis.com`.
 
+## Chart of accounts sync
+
+The chart of accounts is also mirrored to a **Chart of Accounts** tab (Code,
+Account Name, Class). It's a full replace on each sync, so edits and removals
+stay in step.
+
+- **Automatically** whenever a new account is added via the app.
+- **Manually** with the **Sync CoA** button on the Finance page (finance/admin),
+  which calls `POST /api/finance/chart-of-accounts/sync`. Use this once after
+  setup to push the seeded accounts.
+
+By default it writes to the same ledger spreadsheet. To keep it as its own file
+(e.g. in **`01 – Financial Management / 01.1 – Chart of Accounts & Policies`**),
+create a sheet there, share it with the service account, and set
+`FINANCE_COA_SPREADSHEET_ID` to its id.
+
+| Variable | Value |
+| --- | --- |
+| `FINANCE_COA_SPREADSHEET_ID` | *(optional)* separate spreadsheet id for the chart of accounts; defaults to `FINANCE_LEDGER_SPREADSHEET_ID` |
+
 ## Backfill / re-run notes
 - A request is written once; `external_journal_ref` records the sheet range and
   blocks duplicates. To re-export a row, clear its `external_journal_ref` and

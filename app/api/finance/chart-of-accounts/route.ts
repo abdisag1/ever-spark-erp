@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
+import { syncChartOfAccounts } from '@/lib/finance-coa-sync'
 
 const CLASSES = ['asset', 'liability', 'equity', 'revenue', 'expense']
 
@@ -40,5 +41,13 @@ export async function POST(request: NextRequest) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+  // Mirror the new account to the Google Sheet (best-effort, non-blocking).
+  try {
+    await syncChartOfAccounts()
+  } catch (e) {
+    console.error('Chart-of-accounts sync failed:', e)
+  }
+
   return NextResponse.json(data, { status: 201 })
 }

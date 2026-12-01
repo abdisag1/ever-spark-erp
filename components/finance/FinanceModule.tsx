@@ -2,7 +2,8 @@
 
 import { useState, useMemo } from 'react'
 import { format } from 'date-fns'
-import { Plus, Clock, Banknote, CheckCircle2, Wallet } from 'lucide-react'
+import { toast } from 'sonner'
+import { Plus, Clock, Banknote, CheckCircle2, Wallet, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { StatusBadge, formatMoney } from '@/components/finance/shared'
 import { NewRequestModal } from '@/components/finance/NewRequestModal'
@@ -27,8 +28,23 @@ export function FinanceModule({ currentUser, initialRequests, projects, vendors,
   const [requests, setRequests] = useState<PaymentRequest[]>(initialRequests)
   const [newOpen, setNewOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [syncing, setSyncing] = useState(false)
 
   const canSeeAll = ['finance', 'admin'].includes(currentUser.role)
+
+  async function syncChartOfAccounts() {
+    setSyncing(true)
+    try {
+      const res = await fetch('/api/finance/chart-of-accounts/sync', { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data?.error ?? 'Sync failed')
+      toast.success(`Chart of accounts synced to Drive (${data.synced} accounts)`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Sync failed')
+    } finally {
+      setSyncing(false)
+    }
+  }
 
   const myApprovals = useMemo(
     () => requests.filter(
@@ -110,13 +126,25 @@ export function FinanceModule({ currentUser, initialRequests, projects, vendors,
             </button>
           ))}
         </div>
-        <button
-          onClick={() => setNewOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors"
-          style={{ background: 'var(--color-primary)' }}
-        >
-          <Plus className="w-4 h-4" /> New request
-        </button>
+        <div className="flex items-center gap-2">
+          {canSeeAll && (
+            <button
+              onClick={syncChartOfAccounts}
+              disabled={syncing}
+              className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 border border-slate-200 bg-white rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50"
+              title="Sync the chart of accounts to the Drive spreadsheet"
+            >
+              <RefreshCw className={cn('w-4 h-4', syncing && 'animate-spin')} /> Sync CoA
+            </button>
+          )}
+          <button
+            onClick={() => setNewOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors"
+            style={{ background: 'var(--color-primary)' }}
+          >
+            <Plus className="w-4 h-4" /> New request
+          </button>
+        </div>
       </div>
 
       {/* List */}

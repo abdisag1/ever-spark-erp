@@ -12,12 +12,16 @@ const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets'
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets'
 
-export function sheetsConfigured(): boolean {
+/** Service-account credentials present (independent of any spreadsheet id). */
+export function googleAuthConfigured(): boolean {
   return !!(
     process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
-    process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY &&
-    process.env.FINANCE_LEDGER_SPREADSHEET_ID
+    process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
   )
+}
+
+export function sheetsConfigured(): boolean {
+  return googleAuthConfigured() && !!process.env.FINANCE_LEDGER_SPREADSHEET_ID
 }
 
 function b64url(input: Buffer | string): string {
@@ -79,35 +83,62 @@ async function sheetsFetch(path: string, init: RequestInit): Promise<Record<stri
   return data as Record<string, unknown>
 }
 
-/** Ensure a tab with the given title exists and carries the header row. */
-export async function ensureSheet(
-  spreadsheetId: string,
-  tab: string,
-  header: string[]
-): Promise<void> {
+/** Ensure a tab with the given title exists (does not touch its contents). */
+export async function ensureTab(spreadsheetId: string, tab: string): Promise<void> {
   const meta = await sheetsFetch(`${spreadsheetId}?fields=sheets.properties.title`, { method: 'GET' })
   const sheets = (meta.sheets as { properties?: { title?: string } }[] | undefined) ?? []
-  const exists = sheets.some((s) => s.properties?.title === tab)
-
-  if (!exists) {
+  if (!sheets.some((s) => s.properties?.title === tab)) {
     await sheetsFetch(`${spreadsheetId}:batchUpdate`, {
       method: 'POST',
       body: JSON.stringify({ requests: [{ addSheet: { properties: { title: tab } } }] }),
     })
   }
+}
 
-  // Write the header if row 1 is empty.
+/** Ensure a tab exists and carries the header row (header written only if row 1 is empty). */
+export async function ensureSheet(
+  spreadsheetId: string,
+  tab: string,
+  header: string[]
+): Promise<void> {
+  await ensureTab(spreadsheetId, tab)
   const first = await sheetsFetch(
     `${spreadsheetId}/values/${encodeURIComponent(`${tab}!A1:A1`)}`,
     { method: 'GET' }
   )
   const hasHeader = Array.isArray((first as { values?: unknown[] }).values)
   if (!hasHeader) {
-    await sheetsFetch(
-      `${spreadsheetId}/values/${encodeURIComponent(`${tab}!A1`)}?valueInputOption=USER_ENTERED`,
-      { method: 'PUT', body: JSON.stringify({ values: [header] }) }
-    )
+    await writeValues(spreadsheetId, `${tab}!A1`, [header])
   }
+}
+
+/** Clear a range's values (not formatting). */
+export async function clearValues(spreadsheetId: string, range: string): Promise<void> {
+  await sheetsFetch(`${spreadsheetId}/values/${encodeURIComponent(range)}:clear`, { method: 'POST' })
+}
+
+/** Write (overwrite) values starting at a cell, e.g. "Sheet1!A1". */
+export async function writeValues(
+  spreadsheetId: string,
+  rangeA1: string,
+  rows: (string | number)[][]
+): Promise<void> {
+  await sheetsFetch(
+    `${spreadsheetId}/values/${encodeURIComponent(rangeA1)}?valueInputOption=USER_ENTERED`,
+    { method: 'PUT', body: JSON.stringify({ values: rows }) }
+  )
+}
+
+/** Full replace of a tab: ensure it exists, clear it, write header + rows. */
+export async function replaceSheet(
+  spreadsheetId: string,
+  tab: string,
+  header: string[],
+  rows: (string | number)[][]
+): Promise<void> {
+  await ensureTab(spreadsheetId, tab)
+  await clearValues(spreadsheetId, `${tab}!A:Z`)
+  await writeValues(spreadsheetId, `${tab}!A1`, [header, ...rows])
 }
 
 /** Append rows to a tab. Returns the updated range (e.g. "Transactions!A42:R42"). */
