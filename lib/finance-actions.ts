@@ -19,6 +19,7 @@ import {
   notifyApproversTelegram,
   sendStatusUpdateTelegram,
 } from '@/lib/telegram/notify'
+import { appendPaidToLedger } from '@/lib/finance-ledger'
 
 export function financeAdminClient(): SupabaseClient {
   return createAdmin(
@@ -33,7 +34,8 @@ export const PR_SELECT = `*,
   payer:profiles!payment_requests_paid_by_fkey(id, name),
   vendor:vendors(*),
   project:projects(id, name),
-  cost_center:cost_centers(id, code, name)`
+  cost_center:cost_centers(id, code, name),
+  coa:chart_of_accounts(code, name)`
 
 export function formatETB(amount: number, currency = 'ETB'): string {
   const n = Number(amount).toLocaleString('en-US', {
@@ -365,6 +367,23 @@ export async function performAction(input: PerformActionInput): Promise<ActionRe
 
   await logEvent(admin, pr.id, input.actorId, input.action, pr.status, result.status, note)
   await notifyAfterAction(admin, result, input.action)
+
+  // On settlement, append a row to the Google Sheet ledger (best-effort,
+  // idempotent via external_journal_ref, never blocks the payment).
+  if (input.action === 'pay' && result.status === 'paid' && !pr.external_journal_ref) {
+    try {
+      const range = await appendPaidToLedger(result)
+      if (range) {
+        await admin.from('payment_requests').update({ external_journal_ref: range }).eq('id', result.id)
+        await logEvent(admin, result.id, input.actorId, 'ledger', null, null,
+          `Recorded to ledger (${range})`)
+        result.external_journal_ref = range
+      }
+    } catch (e) {
+      console.error('Ledger append failed:', e)
+    }
+  }
+
   return { ok: true, request: result }
 }
 

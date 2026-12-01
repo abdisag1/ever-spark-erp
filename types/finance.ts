@@ -117,6 +117,7 @@ export interface PaymentRequest {
   vendor?: Vendor
   project?: { id: string; name: string } | null
   cost_center?: CostCenter | null
+  coa?: { code: string; name: string } | null
   documents?: PaymentDocument[]
   events?: PaymentEvent[]
 }
